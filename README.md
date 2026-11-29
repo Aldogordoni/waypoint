@@ -13,6 +13,7 @@ A personal audiobook player that runs as an installable web app.
 - Sleep timer: presets, custom length, end of chapter or part, +10 min.
 - Speed from 0.5× to 3×, globally or per book. Skip intervals are configurable.
 - Lock-screen controls through the Media Session API.
+- Drive mode: full-screen giant controls (play, back and forward 30 s, one-tap mark) with the screen kept awake.
 - Listening stats: today, last 7 days, streak, all time.
 - Backup and restore of progress, waypoints and details as JSON.
 

@@ -58,6 +58,7 @@ h3{font-size:14px;font-weight:600;color:var(--mute);margin:26px 4px 8px}
 .cont .row{display:flex;align-items:center;gap:10px;margin-top:8px}
 .cont .bar{flex:1;height:5px;border-radius:5px;background:#2b4c43;overflow:hidden}.cont .bar i{display:block;height:100%;background:var(--dink)}
 .cont .row .lbl{flex:none}
+.drivego{display:inline-flex;align-items:center;gap:6px;margin-top:10px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #3c6458;color:var(--dink);font-weight:600;font-size:14px}.drivego .i{width:18px;height:18px}
 .playbig{width:48px;height:48px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;flex:none}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px}
 .chips::-webkit-scrollbar{display:none}
@@ -188,6 +189,31 @@ h3{font-size:14px;font-weight:600;color:var(--mute);margin:26px 4px 8px}
 .pchip.on{background:var(--dink);color:var(--deck)}.pchip.on b{color:var(--deck)}
 .pbook{margin:16px 0 0;text-align:center;color:var(--dmute);font-size:14px;font-variant-numeric:tabular-nums}
 .pbook button{color:var(--dink);text-decoration:underline;text-underline-offset:3px;min-height:36px;font-size:14px}
+/* drive mode */
+.drive{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:none;flex-direction:column;padding:calc(var(--sat) + 10px) 14px calc(var(--sab) + 14px);gap:12px;user-select:none;-webkit-user-select:none}
+.drive.open{display:flex}
+.dtop{display:flex;align-items:center;gap:12px}
+.dinfo{flex:1}
+.dinfo b{display:block;font:700 clamp(20px,5.5vw,30px)/1.15 Archivo,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dinfo span{display:block;font-size:clamp(16px,4.2vw,22px);color:#b9cfc6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dexit{min-height:52px;padding:0 20px;border-radius:14px;border:2px solid #555;color:#fff;font-weight:700;font-size:17px;flex:none}
+.dprog{display:grid;gap:6px}
+.dbar{height:10px;border-radius:10px;background:#333;overflow:hidden}.dbar i{display:block;height:100%;width:0;background:#fff}
+.dtimes{display:flex;justify-content:space-between;font:600 clamp(17px,4.5vw,24px) Inter,sans-serif;font-variant-numeric:tabular-nums;color:#ddd}
+.dgrid{flex:1;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1.7fr) minmax(0,1fr) minmax(0,.75fr);grid-template-areas:"play play" "back fwd" "mark mark"}
+@media(orientation:landscape){.drive{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}.dgrid{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,.8fr);grid-template-areas:"back play fwd" "mark play fwd"}}
+.dbtn{border-radius:24px;background:#1c1c1c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:700 clamp(18px,5vw,26px) Inter,sans-serif;touch-action:manipulation;transition:transform .08s,background .2s}
+.dbtn:active{transform:scale(.97);background:#2a2a2a}
+.dbtn .i{width:clamp(48px,14vw,84px);height:clamp(48px,14vw,84px)}
+.dbtn small{position:absolute;font-size:clamp(13px,3.6vw,20px)}
+.dbtn .ico{position:relative;display:grid;place-items:center}
+.dplay{grid-area:play;background:var(--acc)}.dplay:active{background:#e84a3f}
+.dplay .i{width:clamp(80px,26vw,150px);height:clamp(80px,26vw,150px)}
+#dback{grid-area:back}#dfwd{grid-area:fwd}
+.dflag{grid-area:mark;flex-direction:row;gap:12px}
+.dflag .i{width:36px;height:36px;color:var(--acc)}
+.dflag.done{background:#1f4d3f}
+@media(prefers-reduced-motion:reduce){.dbtn{transition:none}}
 /* sheet */
 .sheet{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center}
 .sheet[hidden]{display:none}
@@ -240,6 +266,7 @@ h3{font-size:14px;font-weight:600;color:var(--mute);margin:26px 4px 8px}
 <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3.5v-4.5l2-5A2 2 0 0 1 7.4 6h9.2a2 2 0 0 1 1.9 1.5l2 5V17H19"/><path d="M9 17h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M4 12h16"/></g></symbol>
 </defs></svg>
 
 <section class="view" id="v-library">
@@ -276,7 +303,7 @@ h3{font-size:14px;font-weight:600;color:var(--mute);margin:26px 4px 8px}
 </div>
 
 <div class="player" id="player" aria-hidden="true"><div class="pin">
-  <div class="ptop"><button class="iconbtn" id="pclose" aria-label="Close player"><svg class="i"><use href="#i-chevdown"/></svg></button><span id="pcoll"></span><button class="iconbtn" id="pcontents" aria-label="Chapters and parts"><svg class="i"><use href="#i-list"/></svg></button></div>
+  <div class="ptop"><button class="iconbtn" id="pclose" aria-label="Close player"><svg class="i"><use href="#i-chevdown"/></svg></button><span id="pcoll"></span><button class="iconbtn" id="pdrive" aria-label="Drive mode"><svg class="i"><use href="#i-car"/></svg></button><button class="iconbtn" id="pcontents" aria-label="Chapters and parts"><svg class="i"><use href="#i-list"/></svg></button></div>
   <div id="pcvw"></div>
   <h2 class="ptitle" id="ptitle"></h2>
   <p class="psub" id="psub"></p>
@@ -297,6 +324,16 @@ h3{font-size:14px;font-weight:600;color:var(--mute);margin:26px 4px 8px}
   <p class="pbook" id="pbook"></p>
 </div></div>
 
+<div class="drive" id="drive" aria-hidden="true" role="dialog" aria-label="Drive mode">
+  <div class="dtop"><div class="dinfo"><b id="dtitle"></b><span id="dsub"></span></div><button class="dexit" id="dexit">Exit</button></div>
+  <div class="dprog"><div class="dbar"><i id="dfill"></i></div><div class="dtimes"><span id="dcur">0:00</span><span id="dleft">−0:00</span></div></div>
+  <div class="dgrid">
+    <button class="dbtn dplay" id="dplay" aria-label="Play"></button>
+    <button class="dbtn" id="dback" aria-label="Back 30 seconds"><span class="ico"><svg class="i"><use href="#i-back"/></svg><small>30</small></span>Back</button>
+    <button class="dbtn" id="dfwd" aria-label="Forward 30 seconds"><span class="ico"><svg class="i"><use href="#i-fwd"/></svg><small>30</small></span>Forward</button>
+    <button class="dbtn dflag" id="dflag"><svg class="i"><use href="#i-flag"/></svg><span>Mark this moment</span></button>
+  </div>
+</div>
 <div class="sheet" id="sheet" hidden><div class="sback" id="sback"></div><div class="sbox" role="dialog" aria-modal="true" id="sbody"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -511,7 +548,7 @@ function renderCont(){
   const b=(cur&&!cur.finished&&cur.parts.length)?cur:books.filter(x=>x.lastPlayed&&!x.finished&&x.parts.length).sort((a,c)=>c.lastPlayed-a.lastPlayed)[0];
   const el=$('#cont');if(!b){el.innerHTML='';return}
   const playing=cur===b&&!audio.paused,p=b.parts[b.pos.part];
-  el.innerHTML=`<div class="cont"><button data-act="player" data-id="${esc(b.id)}" aria-label="Open player">${cvHTML(b)}</button><div><span class="lbl">${playing?'Now playing':'Continue listening'}</span><b>${esc(b.title)}</b><span class="lbl">${esc(b.parts.length>1&&p?p.name:(b.author||' '))}</span><div class="row"><span class="bar"><i style="width:${(prog(b)*100).toFixed(1)}%"></i></span><span class="lbl">${esc(fmtH(remaining(b)))} left</span><button class="playbig" data-act="resume" data-id="${esc(b.id)}" aria-label="${playing?'Pause':'Resume'}">${ic(playing?'pause':'play')}</button></div></div></div>`;
+  el.innerHTML=`<div class="cont"><button data-act="player" data-id="${esc(b.id)}" aria-label="Open player">${cvHTML(b)}</button><div><span class="lbl">${playing?'Now playing':'Continue listening'}</span><b>${esc(b.title)}</b><span class="lbl">${esc(b.parts.length>1&&p?p.name:(b.author||' '))}</span><div class="row"><span class="bar"><i style="width:${(prog(b)*100).toFixed(1)}%"></i></span><span class="lbl">${esc(fmtH(remaining(b)))} left</span><button class="playbig" data-act="resume" data-id="${esc(b.id)}" aria-label="${playing?'Pause':'Resume'}">${ic(playing?'pause':'play')}</button></div><button class="drivego" data-act="drive" data-id="${esc(b.id)}">${ic('car')}Drive mode</button></div></div>`;
   hydrate(el)}
 function renderChips(){$('#chips').innerHTML=[{id:'all',name:'All'},...colls].map(c=>`<button class="chip${set.coll===c.id?' on':''}" data-act="coll" data-id="${esc(c.id)}">${esc(c.name)}<span class="cnt">${c.id==='all'?books.length:books.filter(b=>b.collection===c.id).length}</span></button>`).join('')+`<button class="chip add" data-act="newcoll">+ Collection</button>`}
 function renderFilter(){document.querySelectorAll('#filter button').forEach(b=>b.classList.toggle('on',b.dataset.id===set.filter))}
@@ -583,7 +620,7 @@ function renderSettings(){
   <h3>Backup</h3><ul class="set"><li><span>Export backup<span class="d">Progress, waypoints, notes and details. Audio isn’t included, so keep your original files.</span></span><button class="link" data-act="export">Export</button></li>
   <li><span>Restore backup<span class="d">Matches books by ID, or by title and part count after you re-import the audio</span></span><label class="link">Choose<input type="file" id="restore" accept="application/json,.json" hidden></label></li></ul>
   <h3>Danger zone</h3><ul class="set"><li><span>Delete everything<span class="d">Removes all audio, books and waypoints from this device</span></span><button class="link red" data-act="wipe">Delete</button></li></ul>
-  <p class="meta" style="text-align:center;margin-top:24px">Waypoint 2.1</p>`;
+  <p class="meta" style="text-align:center;margin-top:24px">Waypoint 2.2</p>`;
   const su=$('#stUse'),sp=$('#stPer');
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{su.textContent=`${mb(e.usage)} used · ${mb(e.quota)} available`}).catch(()=>{su.textContent='Not available here'});else su.textContent='Not available here';
   if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(p=>{sp.textContent=p?'Yes, the system won’t clear it to free space':'Not yet'}).catch(()=>{sp.textContent='Unknown'});else sp.textContent='Not supported here'}
@@ -607,7 +644,7 @@ function renderMarksBar(){if(!cur||!cur.parts[partIdx])return;const [a,z,ci]=spa
   $('#rail').querySelectorAll('.tick').forEach(x=>x.remove());
   if(L>0&&ci<0)$('#rail').insertAdjacentHTML('beforeend',ch.filter(c=>c.t>a+1&&c.t<z).map(c=>`<i class="tick" style="left:${((c.t-a)/L*100).toFixed(2)}%"></i>`).join(''));
   $('#pmarks').innerHTML=L>0?cur.wps.filter(w=>w.pid===pid&&w.t>=a&&w.t<=z).map(w=>`<button class="mk${w.auto?' auto':''}" data-wm="${esc(w.id)}" style="left:${((w.t-a)/L*100).toFixed(2)}%" aria-label="Waypoint ${esc(w.label)} at ${fmt(w.t)}" title="${esc(w.label)}"></button>`).join(''):''}
-function renderPlayState(){const p=!cur||audio.paused;$('#pp').innerHTML=ic(p?'play':'pause');$('#pp').setAttribute('aria-label',p?'Play':'Pause');$('#miniPlay').innerHTML=ic(p?'play':'pause');$('#miniPlay').setAttribute('aria-label',p?'Play':'Pause')}
+function renderPlayState(){const p=!cur||audio.paused;renderDrive();$('#pp').innerHTML=ic(p?'play':'pause');$('#pp').setAttribute('aria-label',p?'Play':'Pause');$('#miniPlay').innerHTML=ic(p?'play':'pause');$('#miniPlay').setAttribute('aria-label',p?'Play':'Pause')}
 function renderSleep(){const b=$('#psleep');b.classList.toggle('on',!!sleep.mode);b.firstElementChild.textContent=sleep.mode==='time'?fmt((sleep.at-Date.now())/1000):sleep.mode==='chapter'?(curChapters().length?'Chapter':'Part')+' end':'Off'}
 function tickUI(){if(!cur||!cur.parts[partIdx])return;const t=dragging?+$('#seek').value:nowT(),T=total(cur),E=elapsed(cur);
   const [a,z,ci]=span(),L=z-a,key=partIdx+':'+ci;if(key!==spanKey){spanKey=key;setMedia();if(isOpen())renderMarksBar()}
@@ -621,9 +658,24 @@ function tickUI(){if(!cur||!cur.parts[partIdx])return;const t=dragging?+$('#seek
     const txt=`${Math.round(T?E/T*100:0)}% · ${fmtH(remaining(cur))} left${rate()!==1?' at '+rate()+'×':''}`;
     const pb=$('#pbook');if(pb.dataset.t!==txt){pb.dataset.t=txt;pb.innerHTML=`${esc(txt)} · <button id="pbookbtn">Book details</button>`}
   }
+  if(driveOn())tickDrive();
   $('#mbar').style.width=(T?Math.min(100,E/T*100):0)+'%';
   const ms=`${partLabel()?partLabel()+' · ':''}${fmtH(remaining(cur))} left`;if($('#ms').textContent!==ms)$('#ms').textContent=ms}
 function renderMini(){const m=$('#mini');if(!cur){m.hidden=true;return}m.hidden=false;$('#mt').textContent=cur.title;$('#mcv').innerHTML=cvHTML(cur);hydrate($('#mcv'));renderPlayState();tickUI()}
+
+/* ================= drive mode ================= */
+let wakeLock=null,markT=null;
+const driveOn=()=>$('#drive').classList.contains('open');
+async function lockWake(){try{if('wakeLock' in navigator&&!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}}catch(e){}}
+function openDrive(){if(!cur)return toast('Pick something to play first');const d=$('#drive');d.classList.add('open');d.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';closeSheet();lockWake();renderDrive()}
+function closeDrive(){const d=$('#drive');d.classList.remove('open');d.setAttribute('aria-hidden','true');if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null}if(!isOpen())document.body.style.overflow=''}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&driveOn())lockWake()});
+function renderDrive(){if(!driveOn()||!cur)return;$('#dtitle').textContent=cur.title;const p=audio.paused;$('#dplay').innerHTML=ic(p?'play':'pause')+(p?'Play':'Pause');$('#dplay').setAttribute('aria-label',p?'Play':'Pause');tickDrive()}
+function tickDrive(){const [a,z]=span(),t=nowT(),L=z-a;$('#dfill').style.width=(L>0?Math.min(100,Math.max(0,(t-a)/L*100)):0)+'%';$('#dcur').textContent=fmt(t-a);$('#dleft').textContent='−'+fmt(Math.max(0,z-t)/rate());const sub=partLabel()||(fmtH(remaining(cur))+' left');if($('#dsub').textContent!==sub)$('#dsub').textContent=sub}
+function driveMark(){if(!cur)return;const t=nowT();cur.wps.push({id:uid(),pid:cur.parts[partIdx].id,t,label:'Marked while driving',note:'',created:Date.now()});sortW(cur);put('books',cur);refreshView();
+  const b=$('#dflag');b.classList.add('done');b.querySelector('span').textContent='Marked at '+fmt(t);clearTimeout(markT);markT=setTimeout(()=>{b.classList.remove('done');b.querySelector('span').textContent='Mark this moment'},2500)}
+$('#pdrive').onclick=openDrive;$('#dexit').onclick=closeDrive;
+$('#dplay').onclick=toggle;$('#dback').onclick=()=>skip(-30);$('#dfwd').onclick=()=>skip(30);$('#dflag').onclick=driveMark;
 
 /* ================= sheets ================= */
 function sheet(title,html,bind){const s=$('#sheet'),b=$('#sbody');b.innerHTML=(title?`<h2>${esc(title)}</h2>`:'')+html;s.hidden=false;b.querySelectorAll('[data-close]').forEach(x=>x.onclick=closeSheet);if(bind)bind(b)}
@@ -766,6 +818,7 @@ async function wipe(){audio.pause();try{db&&db.close()}catch(e){}try{indexedDB.d
 /* ================= events ================= */
 const ACT={
   tab:id=>go(id),open:id=>go('book',id),
+  drive:id=>{const b=bookById(id);if(b&&cur!==b)playBook(b,{play:false}).then(openDrive);else openDrive()},
   resume:id=>{const b=bookById(id);if(!b)return;if(cur===b)toggle();else playBook(b)},
   player:id=>{const b=id&&bookById(id);if(b&&cur!==b)playBook(b,{play:false}).then(openPlayer);else openPlayer()},
   part:i=>{const b=bookById(viewBook);i=+i;if(!b)return;if(cur===b&&partIdx===i)return toggle();if(b.pos.part===i&&!b.finished)playBook(b);else playBook(b,{part:i,t:0})},
@@ -799,7 +852,7 @@ $('#pbook').addEventListener('click',e=>{if(e.target.id==='pbookbtn'&&cur){close
 $('#pmarks').addEventListener('click',e=>{const m=e.target.closest('[data-wm]');if(!m||!cur)return;const w=cur.wps.find(x=>x.id===m.dataset.wm);if(w)jumpWp(cur,w)});
 $('#seek').addEventListener('input',()=>{dragging=true;tickUI()});
 $('#seek').addEventListener('change',()=>{dragging=false;seekTo(+$('#seek').value,true)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#sheet').hidden)closeSheet();else closePlayer();return}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#sheet').hidden)closeSheet();else if(driveOn())closeDrive();else closePlayer();return}
   if(e.target.closest('input,select,textarea')||!$('#sheet').hidden)return;
   if(e.key===' '){e.preventDefault();toggle()}else if(e.key==='ArrowLeft')skip(-set.back);else if(e.key==='ArrowRight')skip(set.fwd);else if(e.key==='b'&&cur)addWp()});
 

@@ -166,13 +166,14 @@ h3{font-size:14px;font-weight:600;color:var(--mute);margin:26px 4px 8px}
 .tick{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--deck)}
 .mk{position:absolute;bottom:12px;width:2px;height:30px;margin-left:-1px;background:var(--acc);z-index:2}
 .mk::after{content:"";position:absolute;top:0;left:2px;border-left:11px solid var(--acc);border-top:6px solid transparent;border-bottom:6px solid transparent}
+.mk.auto{background:var(--dmute)}.mk.auto::after{border-left-color:var(--dmute)}
 .mk::before{content:"";position:absolute;inset:-4px -12px 0}
 #seek{position:absolute;left:-2px;right:-2px;bottom:4px;width:calc(100% + 4px);height:28px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;z-index:1}
 #seek::-webkit-slider-runnable-track{height:28px;background:transparent}
 #seek::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:5px;border-radius:50%;background:var(--dink);box-shadow:0 0 0 4px #ffffff22}
 #seek::-moz-range-track{background:transparent}
 #seek::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--dink)}
-.times{display:flex;justify-content:space-between;font-size:13px;color:var(--dmute);font-variant-numeric:tabular-nums}
+.times{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--dmute);font-variant-numeric:tabular-nums}
 .ctrls{display:flex;align-items:center;justify-content:space-between;margin:16px 0 22px}
 .cb{width:54px;height:54px;display:grid;place-items:center;border-radius:50%;color:var(--dink);position:relative}
 .cb .i{width:34px;height:34px}
@@ -280,7 +281,7 @@ h3{font-size:14px;font-weight:600;color:var(--mute);margin:26px 4px 8px}
   <h2 class="ptitle" id="ptitle"></h2>
   <p class="psub" id="psub"></p>
   <div class="track"><div class="rail" id="rail"><div class="fill" id="fill"></div></div><div id="pmarks"></div><input type="range" id="seek" min="0" max="0" step="0.1" value="0" aria-label="Seek"></div>
-  <div class="times"><span id="tcur">0:00</span><span id="tleft">−0:00</span></div>
+  <div class="times"><span id="tcur">0:00</span><span id="tmid"></span><span id="tleft">−0:00</span></div>
   <div class="ctrls">
     <button class="cb sm" id="pprev" aria-label="Previous chapter"><svg class="i"><use href="#i-prev"/></svg></button>
     <button class="cb" id="pback" aria-label="Skip back"><svg class="i"><use href="#i-back"/></svg><small>15</small></button>
@@ -332,7 +333,7 @@ async function putBlob(id,blob){if(!db){memBlobs.set(id,blob);return true}try{aw
 
 /* ================= state ================= */
 let books=[],colls=[];
-const set=Object.assign({back:15,fwd:30,speed:1,smart:true,sort:'recent',filter:'all',coll:'all'},LS.get('settings',{}));
+const set=Object.assign({back:15,fwd:30,speed:1,smart:true,sort:'recent',filter:'all',coll:'all',fade:30,bedMark:true,rearm:true,autoSleep:false,autoFrom:'22:00',autoTo:'06:00',autoMins:30,scrub:'chapter'},LS.get('settings',{}));
 const saveSet=()=>LS.set('settings',set);
 const stats=LS.get('stats',{days:{}});stats.days=stats.days||{};
 let statsSaved=0;
@@ -397,6 +398,11 @@ async function readMeta(blob){const h=new Uint8Array(await blob.slice(0,12).arra
 
 /* ================= player engine ================= */
 const audio=new Audio();audio.preload='auto';
+/* volume: iOS ignores audio.volume, so fades there go through a Web Audio gain node, created only when first needed */
+let actx=null,gainNode=null,advancing=false;
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function ensureGain(){if(gainNode||!isIOS)return;try{const C=window.AudioContext||window.webkitAudioContext;actx=new C();const src=actx.createMediaElementSource(audio);gainNode=actx.createGain();src.connect(gainNode);gainNode.connect(actx.destination);actx.resume().catch(()=>{})}catch(e){gainNode=null}}
+function setVol(v){v=Math.max(0,Math.min(1,v));if(gainNode){try{gainNode.gain.value=v}catch(e){}}else{try{audio.volume=v}catch(e){}}}
 let cur=null,partIdx=0,partUrl=null,pendingSeek=null,lastWrite=0,lastCT=null,dragging=false;
 let pausedAt=LS.get('pausedAt',0);
 const rate=()=>(cur&&cur.speed)||set.speed||1;
@@ -425,11 +431,14 @@ function doPlay(){
   if(!cur)return;
   if(set.smart&&pausedAt){const gap=(Date.now()-pausedAt)/1000,rw=gap>3600?30:gap>300?15:gap>60?5:0;if(rw){if(pendingSeek!=null)pendingSeek=Math.max(0,pendingSeek-rw);else audio.currentTime=Math.max(0,audio.currentTime-rw)}}
   pausedAt=0;LS.set('pausedAt',0);cur.lastPlayed=Date.now();
+  if(actx&&actx.state!=='running')actx.resume().catch(()=>{});
+  if(!sleep.mode&&!advancing)autoSleepCheck();advancing=false;
   audio.play().catch(()=>toast('Tap play to start'));
 }
 function toggle(){if(!cur)return;audio.paused?doPlay():audio.pause()}
 function persist(force){if(!cur||pendingSeek!=null)return;const now=Date.now();if(!force&&now-lastWrite<3000)return;lastWrite=now;cur.pos={part:partIdx,t:audio.currentTime||0};put('books',cur);LS.set('stats',stats)}
-function seekTo(t){if(!cur)return;t=Math.max(0,t);pausedAt=0;LS.set('pausedAt',0);if(pendingSeek!=null)pendingSeek=t;else{try{audio.currentTime=Math.min(t,partDur()||t)}catch(e){}}cur.pos={part:partIdx,t};persist(true);tickUI();posState()}
+function seekTo(t,undo){if(!cur)return;t=Math.max(0,t);const from=nowT();pausedAt=0;LS.set('pausedAt',0);if(pendingSeek!=null)pendingSeek=t;else{try{audio.currentTime=Math.min(t,partDur()||t)}catch(e){}}cur.pos={part:partIdx,t};persist(true);tickUI();posState();if(undo&&Math.abs(t-from)>30)offerUndo({part:partIdx,t:from})}
+function offerUndo(from){if(!cur)return;if(from.part===partIdx&&Math.abs(nowT()-from.t)<30)return;toast(`Moved from ${fmt(from.t)}`,{label:'Undo',fn:()=>{if(from.part===partIdx)seekTo(from.t);else loadPart(from.part,from.t,!audio.paused)}})}
 function skip(s){if(!cur)return;const t=nowT()+s,d=partDur();
   if(t<0&&partIdx>0){const pd=cur.parts[partIdx-1].duration||0;return loadPart(partIdx-1,Math.max(0,pd+t),!audio.paused)}
   if(d&&t>d&&partIdx<cur.parts.length-1)return loadPart(partIdx+1,t-d,!audio.paused);
@@ -452,8 +461,8 @@ audio.addEventListener('seeked',posState);
 audio.addEventListener('play',()=>{audio.playbackRate=rate();renderPlayState();refreshView();posState()});
 audio.addEventListener('pause',()=>{if(cur&&pendingSeek==null&&!audio.ended){pausedAt=Date.now();LS.set('pausedAt',pausedAt)}persist(true);renderPlayState();refreshView();posState()});
 audio.addEventListener('ended',()=>{if(!cur)return;
-  if(sleep.mode==='chapter'){clearSleep();if(partIdx+1<cur.parts.length)loadPart(partIdx+1,0,false);else finishBook();toast('Sleep timer stopped playback');return}
-  if(partIdx+1<cur.parts.length)loadPart(partIdx+1,0,true);else finishBook()});
+  if(sleep.mode==='chapter'){lastSleep={m:'chapter',at:Date.now()};clearSleep();if(partIdx+1<cur.parts.length)loadPart(partIdx+1,0,false);else finishBook();toast('Sleep timer stopped playback');return}
+  if(partIdx+1<cur.parts.length){advancing=true;loadPart(partIdx+1,0,true)}else finishBook()});
 audio.addEventListener('error',()=>{if(cur&&audio.src)toast('This file can’t be played on this device')});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persist(true)});
 addEventListener('pagehide',()=>persist(true));
@@ -461,21 +470,34 @@ addEventListener('pagehide',()=>persist(true));
 function partLabel(){const p=cur&&cur.parts[partIdx];if(!p)return '';const ch=curChapters();if(ch.length){const c=ch[chIdx(nowT())];if(c&&c.title)return c.title}return cur.parts.length>1?p.name:(cur.author||collName(cur.collection)||'')}
 async function setMedia(){if(!('mediaSession' in navigator)||!cur)return;const ms=navigator.mediaSession;let art=[];const u=await coverUrl(cur);if(u)art=[{src:u,sizes:'512x512',type:'image/jpeg'}];
   try{ms.metadata=new MediaMetadata({title:partLabel()||cur.title,artist:cur.author||'',album:cur.title,artwork:art})}catch(e){}
-  const h={play:()=>doPlay(),pause:()=>audio.pause(),seekbackward:()=>skip(-set.back),seekforward:()=>skip(set.fwd),seekto:e=>seekTo(e.seekTime)};
+  const h={play:()=>doPlay(),pause:()=>audio.pause(),seekbackward:()=>skip(-set.back),seekforward:()=>skip(set.fwd),seekto:e=>seekTo(e.seekTime,true)};
   for(const k in h)try{ms.setActionHandler(k,h[k])}catch(e){}}
 function posState(){try{if(navigator.mediaSession&&navigator.mediaSession.setPositionState&&isFinite(audio.duration)&&audio.duration>0)navigator.mediaSession.setPositionState({duration:audio.duration,playbackRate:audio.playbackRate||1,position:Math.min(audio.currentTime,audio.duration)})}catch(e){}}
 
 /* ================= sleep timer ================= */
-const sleep={mode:null,at:0,chEnd:null};
-function clearSleep(){sleep.mode=null;sleep.at=0;sleep.chEnd=null;renderSleep()}
-function setSleep(m){
+const sleep={mode:null,at:0,chEnd:null,m:null};
+let lastSleep=null;
+function clearSleep(){sleep.mode=null;sleep.at=0;sleep.chEnd=null;sleep.m=null;setVol(1);renderSleep()}
+function setSleep(m,o={}){
+  if(set.fade)ensureGain();setVol(1);sleep.m=m;
   if(m==='chapter'){sleep.mode='chapter';const ch=curChapters();if(ch.length){const i=chIdx(nowT());sleep.chEnd=ch[i+1]?{part:partIdx,t:ch[i+1].t}:null}else sleep.chEnd=null}
   else{sleep.mode='time';sleep.at=Date.now()+m*60000}
-  renderSleep();if(cur&&audio.paused)doPlay()}
-function sleepText(){if(sleep.mode==='time')return fmt((sleep.at-Date.now())/1000)+' left';if(sleep.mode==='chapter')return 'Stops at the end of this '+(curChapters().length?'chapter':'part');return 'Off'}
-function sleepTick(){if(sleep.mode==='time'&&Date.now()>=sleep.at)sleepStop();else if(sleep.mode==='chapter'&&sleep.chEnd&&sleep.chEnd.part===partIdx&&audio.currentTime>=sleep.chEnd.t)sleepStop();renderSleep()}
-function sleepStop(){clearSleep();audio.pause();persist(true);toast('Sleep timer stopped playback')}
-setInterval(()=>{if(sleep.mode)sleepTick()},1000);
+  if(set.bedMark&&cur)bedMark();
+  renderSleep();if(!o.noPlay&&cur&&audio.paused)doPlay()}
+function bedMark(){const d=new Date();cur.wps=cur.wps.filter(w=>w.auto!=='sleep');cur.wps.push({id:uid(),pid:cur.parts[partIdx].id,t:nowT(),label:'Sleep timer started',note:'Set at '+d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})+'. You were still awake here.',created:Date.now(),auto:'sleep'});sortW(cur);put('books',cur);if(isOpen())renderMarksBar()}
+function sleepLeft(){if(sleep.mode==='time')return (sleep.at-Date.now())/1000;if(sleep.mode==='chapter'){const end=sleep.chEnd&&sleep.chEnd.part===partIdx?sleep.chEnd.t:partDur();return (end-audio.currentTime)/(audio.playbackRate||1)}return Infinity}
+function sleepText(){if(sleep.mode==='time')return fmt(sleepLeft())+' left';if(sleep.mode==='chapter')return 'Stops at the end of this '+(curChapters().length?'chapter':'part');return 'Off'}
+function sleepTick(){if(!sleep.mode)return;const r=sleepLeft();
+  if(sleep.mode==='time'&&r<=0)return sleepStop();
+  if(sleep.mode==='chapter'&&sleep.chEnd&&sleep.chEnd.part===partIdx&&audio.currentTime>=sleep.chEnd.t)return sleepStop();
+  if(set.fade&&!audio.paused)setVol(r<set.fade?Math.pow(Math.max(0,r)/set.fade,1.6):1);
+  renderSleep()}
+function sleepStop(){lastSleep={m:sleep.m,at:Date.now()};sleep.mode=null;sleep.at=0;sleep.chEnd=null;audio.pause();persist(true);setTimeout(()=>setVol(1),500);renderSleep();toast('Sleep timer stopped playback')}
+function inWindow(){const p=x=>{const[h,m]=String(x).split(':').map(Number);return h*60+(m||0)};const d=new Date(),n=d.getHours()*60+d.getMinutes(),f=p(set.autoFrom),t=p(set.autoTo);return f<t?(n>=f&&n<t):(n>=f||n<t)}
+function autoSleepCheck(){
+  if(set.rearm&&lastSleep&&lastSleep.m&&Date.now()-lastSleep.at<600000){const m=lastSleep.m;lastSleep=null;setSleep(m,{noPlay:true});toast('Sleep timer restarted');return}
+  if(set.autoSleep&&inWindow()){setSleep(set.autoMins,{noPlay:true});toast(`Night mode: sleep timer set for ${set.autoMins} min`)}}
+setInterval(sleepTick,1000);
 
 /* ================= navigation & rendering ================= */
 let view='library',viewBook=null,rvT=null;
@@ -547,13 +569,21 @@ function renderSettings(){
   <li><span>Skip back</span><select class="sel" data-set="back">${opt([5,10,15,20,30,45,60],set.back,x=>x+' s')}</select></li>
   <li><span>Skip forward</span><select class="sel" data-set="fwd">${opt([10,15,20,30,45,60,90],set.fwd,x=>x+' s')}</select></li>
   <li><span>Default speed<span class="d">Any book can have its own speed</span></span><select class="sel" data-set="speed">${opt(SPEEDS,set.speed,x=>x+'×')}</select></li>
-  <li><span>Smart rewind<span class="d">Steps back when you resume after a break: 5 s after a minute, 15 s after 5 min, 30 s after an hour</span></span><input type="checkbox" class="switch" data-set="smart"${set.smart?' checked':''} aria-label="Smart rewind"></li></ul>
+  <li><span>Smart rewind<span class="d">Steps back when you resume after a break: 5 s after a minute, 15 s after 5 min, 30 s after an hour</span></span><input type="checkbox" class="switch" data-set="smart"${set.smart?' checked':''} aria-label="Smart rewind"></li>
+  <li><span>Scrubber covers<span class="d">For long files with chapters, a chapter-sized bar is easier to aim</span></span><select class="sel" data-set="scrub"><option value="chapter"${set.scrub!=='file'?' selected':''}>Chapter</option><option value="file"${set.scrub==='file'?' selected':''}>Whole file</option></select></li></ul>
+  <h3>Sleep timer</h3><ul class="set">
+  <li><span>Fade out<span class="d">Lowers the volume gently before pausing</span></span><select class="sel" data-set="fade">${opt([0,10,30,60,120],set.fade,x=>x?(x<60?x+' s':x/60+' min'):'Off')}</select></li>
+  <li><span>Mark where it started<span class="d">Adds a “Sleep timer started” waypoint, the last spot you were surely awake. Only the latest is kept per book.</span></span><input type="checkbox" class="switch" data-set="bedMark"${set.bedMark?' checked':''} aria-label="Mark where it started"></li>
+  <li><span>Restart when you resume<span class="d">Press play within 10 minutes of the timer stopping and it starts again</span></span><input type="checkbox" class="switch" data-set="rearm"${set.rearm?' checked':''} aria-label="Restart when you resume"></li>
+  <li><span>Automatic at night<span class="d">Starts a timer whenever you press play during the night window</span></span><input type="checkbox" class="switch" data-set="autoSleep"${set.autoSleep?' checked':''} aria-label="Automatic at night"></li>
+  <li style="flex-wrap:wrap"><span style="flex:1 0 auto">Night window</span><span style="display:flex;gap:6px;align-items:center;flex:none;margin-left:auto"><input type="time" class="sel" data-set="autoFrom" value="${esc(set.autoFrom)}" aria-label="From">–<input type="time" class="sel" data-set="autoTo" value="${esc(set.autoTo)}" aria-label="To"></span></li>
+  <li><span>Night timer length</span><select class="sel" data-set="autoMins">${opt([10,15,20,30,45,60,90],set.autoMins,x=>x+' min')}</select></li></ul>
   <h3>Collections</h3><ul class="set">${colls.map(c=>`<li><span>${esc(c.name)}<span class="d">${books.filter(b=>b.collection===c.id).length} books</span></span><button class="link" data-act="editcoll" data-id="${esc(c.id)}">Edit</button></li>`).join('')}<li><button class="link" data-act="newcoll">${ic('plus')}New collection</button></li></ul>
   <h3>Storage</h3><ul class="set"><li><span>Space used<span class="d" id="stUse">Checking…</span></span></li><li><span>Protected from clearing<span class="d" id="stPer">Checking…</span></span><button class="link" data-act="persist">Request</button></li></ul>
   <h3>Backup</h3><ul class="set"><li><span>Export backup<span class="d">Progress, waypoints, notes and details. Audio isn’t included, so keep your original files.</span></span><button class="link" data-act="export">Export</button></li>
   <li><span>Restore backup<span class="d">Matches books by ID, or by title and part count after you re-import the audio</span></span><label class="link">Choose<input type="file" id="restore" accept="application/json,.json" hidden></label></li></ul>
   <h3>Danger zone</h3><ul class="set"><li><span>Delete everything<span class="d">Removes all audio, books and waypoints from this device</span></span><button class="link red" data-act="wipe">Delete</button></li></ul>
-  <p class="meta" style="text-align:center;margin-top:24px">Waypoint 2.0</p>`;
+  <p class="meta" style="text-align:center;margin-top:24px">Waypoint 2.1</p>`;
   const su=$('#stUse'),sp=$('#stPer');
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{su.textContent=`${mb(e.usage)} used · ${mb(e.quota)} available`}).catch(()=>{su.textContent='Not available here'});else su.textContent='Not available here';
   if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(p=>{sp.textContent=p?'Yes, the system won’t clear it to free space':'Not yet'}).catch(()=>{sp.textContent='Unknown'});else sp.textContent='Not supported here'}
@@ -568,19 +598,24 @@ function renderPlayer(){if(!cur)return;const b=cur,d=partDur();
   $('#ptitle').textContent=b.title;
   $('#pback small').textContent=set.back;$('#pfwd small').textContent=set.fwd;
   $('#pback').setAttribute('aria-label',`Back ${set.back} seconds`);$('#pfwd').setAttribute('aria-label',`Forward ${set.fwd} seconds`);
-  const ch=curChapters();
-  $('#rail').querySelectorAll('.tick').forEach(x=>x.remove());
-  if(d)$('#rail').insertAdjacentHTML('beforeend',ch.filter(c=>c.t>1).map(c=>`<i class="tick" style="left:${(c.t/d*100).toFixed(2)}%"></i>`).join(''));
-  $('#pmarks').innerHTML=d?b.wps.filter(w=>w.pid===b.parts[partIdx].id).map(w=>`<button class="mk" data-wm="${esc(w.id)}" style="left:${Math.min(100,w.t/d*100).toFixed(2)}%" aria-label="Waypoint ${esc(w.label)} at ${fmt(w.t)}" title="${esc(w.label)}"></button>`).join(''):'';
+  renderMarksBar();
   $('#pspeed b').textContent=rate()+'×';
   renderPlayState();renderSleep();tickUI()}
+let spanKey='';
+function span(){const d=partDur(),ch=curChapters();if(set.scrub!=='file'&&ch.length>1){const i=chIdx(nowT());return [ch[i].t,ch[i+1]?ch[i+1].t:(d||ch[i].t+1),i]}return [0,d,-1]}
+function renderMarksBar(){if(!cur||!cur.parts[partIdx])return;const [a,z,ci]=span(),L=z-a,ch=curChapters(),pid=cur.parts[partIdx].id;spanKey=partIdx+':'+ci;
+  $('#rail').querySelectorAll('.tick').forEach(x=>x.remove());
+  if(L>0&&ci<0)$('#rail').insertAdjacentHTML('beforeend',ch.filter(c=>c.t>a+1&&c.t<z).map(c=>`<i class="tick" style="left:${((c.t-a)/L*100).toFixed(2)}%"></i>`).join(''));
+  $('#pmarks').innerHTML=L>0?cur.wps.filter(w=>w.pid===pid&&w.t>=a&&w.t<=z).map(w=>`<button class="mk${w.auto?' auto':''}" data-wm="${esc(w.id)}" style="left:${((w.t-a)/L*100).toFixed(2)}%" aria-label="Waypoint ${esc(w.label)} at ${fmt(w.t)}" title="${esc(w.label)}"></button>`).join(''):''}
 function renderPlayState(){const p=!cur||audio.paused;$('#pp').innerHTML=ic(p?'play':'pause');$('#pp').setAttribute('aria-label',p?'Play':'Pause');$('#miniPlay').innerHTML=ic(p?'play':'pause');$('#miniPlay').setAttribute('aria-label',p?'Play':'Pause')}
 function renderSleep(){const b=$('#psleep');b.classList.toggle('on',!!sleep.mode);b.firstElementChild.textContent=sleep.mode==='time'?fmt((sleep.at-Date.now())/1000):sleep.mode==='chapter'?(curChapters().length?'Chapter':'Part')+' end':'Off'}
-function tickUI(){if(!cur)return;const d=partDur(),t=dragging?+$('#seek').value:nowT(),T=total(cur),E=elapsed(cur);
+function tickUI(){if(!cur||!cur.parts[partIdx])return;const t=dragging?+$('#seek').value:nowT(),T=total(cur),E=elapsed(cur);
+  const [a,z,ci]=span(),L=z-a,key=partIdx+':'+ci;if(key!==spanKey){spanKey=key;setMedia();if(isOpen())renderMarksBar()}
   if(isOpen()){
-    if(!dragging){$('#seek').max=d||0;$('#seek').value=t}
-    $('#fill').style.width=(d?Math.min(100,t/d*100):0)+'%';
-    $('#tcur').textContent=fmt(t);$('#tleft').textContent='−'+fmt(Math.max(0,d-t)/rate());
+    if(!dragging){$('#seek').min=a;$('#seek').max=z||0;$('#seek').value=t}
+    $('#fill').style.width=(L>0?Math.min(100,Math.max(0,(t-a)/L*100)):0)+'%';
+    $('#tcur').textContent=fmt(t-a);$('#tleft').textContent='−'+fmt(Math.max(0,z-t)/rate());
+    const mid=ci>=0?`Chapter ${ci+1} of ${curChapters().length}`:'';if($('#tmid').textContent!==mid)$('#tmid').textContent=mid;
     const sub=partLabel();if($('#psub').textContent!==sub)$('#psub').textContent=sub;
     const ch=curChapters();$('#pnext').disabled=!(partIdx<cur.parts.length-1||(ch.length&&chIdx(t)<ch.length-1));
     const txt=`${Math.round(T?E/T*100:0)}% · ${fmtH(remaining(cur))} left${rate()!==1?' at '+rate()+'×':''}`;
@@ -602,7 +637,7 @@ function speedSheet(){const b=cur;if(!b)return;
     box.querySelector('.opts').onclick=e=>{const s=e.target.closest('[data-s]');if(s)apply(+s.dataset.s)};
     $('#spb',box).onchange=()=>apply(+$('#spr',box).value)})}
 function sleepSheet(){if(!cur)return;const on=!!sleep.mode,hasCh=curChapters().length;
-  sheet('Sleep timer',`<p class="meta" style="margin:-6px 0 12px;font-size:15px">${on?esc(sleepText()):'Playback pauses on its own and your place is saved.'}</p>
+  sheet('Sleep timer',`<p class="meta" style="margin:-6px 0 12px;font-size:15px">${on?esc(sleepText()):`${set.fade?`Fades out over the last ${set.fade} seconds, then pauses.`:'Pauses on its own.'} Your place is saved${set.bedMark?' and marked':''}.`}</p>
   <div class="opts">${[5,10,15,20,30,45,60,90].map(m=>`<button data-m="${m}">${m} min</button>`).join('')}<button data-m="chapter">End of ${hasCh?'chapter':'part'}</button></div>
   <div class="fld"><span>Custom minutes</span><div style="display:flex;gap:8px"><input type="number" id="slc" min="1" max="600" inputmode="numeric" placeholder="e.g. 25"><button class="pri" id="slgo">Start</button></div></div>
   <div class="sact">${sleep.mode==='time'?'<button class="ghost" id="sl10">+10 min</button>':''}${on?'<button class="ghost red" id="sloff">Turn off</button>':''}<span class="sp"></span><button class="pri" data-close>Close</button></div>`,box=>{
@@ -615,14 +650,14 @@ function contentsSheet(){const b=cur;if(!b)return;const ci=chIdx(nowT());
     const head=(b.parts.length>1||!chs.length)?`<li class="li${i===partIdx?' cur':''}"><button class="main" data-cp="${i}|0"><span class="num">${i+1}</span><span class="t"><b>${esc(p.name)}</b><small>${p.duration?fmt(p.duration):''}</small></span></button></li>`:'';
     return head+chs.map((c,k)=>`<li class="li${i===partIdx&&k===ci?' cur':''}"><button class="main" data-cp="${i}|${c.t}"><span class="num">${b.parts.length>1?'·':k+1}</span><span class="t"><b>${esc(c.title||'Chapter '+(k+1))}</b><small>${fmt(c.t)}</small></span></button></li>`).join('')}).join('')}</ul>
   <div class="sact"><button class="ghost" id="cbk">Book details</button><span class="sp"></span><button class="pri" data-close>Close</button></div>`,box=>{
-    box.querySelector('.list').onclick=e=>{const x=e.target.closest('[data-cp]');if(!x)return;const[i,t]=x.dataset.cp.split('|').map(Number);closeSheet();pausedAt=0;if(i===partIdx)seekTo(t);else loadPart(i,t,!audio.paused)};
+    box.querySelector('.list').onclick=e=>{const x=e.target.closest('[data-cp]');if(!x)return;const[i,t]=x.dataset.cp.split('|').map(Number);closeSheet();pausedAt=0;const from={part:partIdx,t:nowT()};if(i===partIdx)seekTo(t);else loadPart(i,t,!audio.paused);setTimeout(()=>offerUndo(from),60)};
     $('#cbk',box).onclick=()=>{closeSheet();closePlayer();go('book',b.id)};
     const c=box.querySelector('.li.cur');if(c)c.scrollIntoView({block:'center'})})}
 
 function addWp(){if(!cur)return;const t=nowT(),ch=curChapters(),c=ch.length?ch[chIdx(t)]:null;
   const w={id:uid(),pid:cur.parts[partIdx].id,t,label:(c&&c.title?c.title+' · ':'')+'Waypoint '+(cur.wps.length+1),note:'',created:Date.now()};
   cur.wps.push(w);sortW(cur);put('books',cur);if(isOpen())renderPlayer();refreshView();wpSheet(cur.id,w.id,true)}
-function jumpWp(b,w){const i=pidx(b,w.pid);if(i<0)return;pausedAt=0;if(cur===b&&partIdx===i){seekTo(w.t);if(audio.paused)doPlay()}else playBook(b,{part:i,t:w.t})}
+function jumpWp(b,w){const i=pidx(b,w.pid);if(i<0)return;pausedAt=0;if(cur===b){const from={part:partIdx,t:nowT()};setTimeout(()=>offerUndo(from),60)}if(cur===b&&partIdx===i){seekTo(w.t);if(audio.paused)doPlay()}else playBook(b,{part:i,t:w.t})}
 function wpSheet(bid,wid,isNew){const b=bookById(bid),w=b&&b.wps.find(x=>x.id===wid);if(!w)return;const pi=pidx(b,w.pid);
   sheet(isNew?'Waypoint added':'Waypoint',`<p class="meta" style="margin:-6px 0 12px;font-size:15px">${fmt(w.t)}${b.parts.length>1?' · Part '+(pi+1):''} · ${esc(b.title)}</p>
   <label class="fld"><span>Name</span><input id="wl" value="${esc(w.label)}" enterkeyhint="done"></label>
@@ -754,7 +789,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='file'){startImport([...t.files]);t.value=''}
   else if(t.classList.contains('addparts')){startImport([...t.files],bookById(t.dataset.id));t.value=''}
   else if(t.id==='restore'){if(t.files[0])restore(t.files[0]);t.value=''}
-  else if(t.dataset.set){const k=t.dataset.set;set[k]=t.type==='checkbox'?t.checked:+t.value;saveSet();if(k==='speed'&&cur)audio.playbackRate=rate();if(isOpen())renderPlayer()}
+  else if(t.dataset.set){const k=t.dataset.set;set[k]=t.type==='checkbox'?t.checked:(t.value!==''&&!isNaN(+t.value)?+t.value:t.value);if(k==='fade'&&!set.fade&&!sleep.mode)setVol(1);saveSet();if(k==='speed'&&cur)audio.playbackRate=rate();if(isOpen())renderPlayer()}
   else if(t.id==='sort'){set.sort=t.value;saveSet();renderBooks()}});
 $('#q').addEventListener('input',renderBooks);$('#wq').addEventListener('input',renderMarks);
 $('#pclose').onclick=closePlayer;$('#pp').onclick=toggle;$('#miniPlay').onclick=toggle;$('#miniOpen').onclick=openPlayer;
@@ -763,7 +798,7 @@ $('#pspeed').onclick=speedSheet;$('#psleep').onclick=sleepSheet;$('#pflag').oncl
 $('#pbook').addEventListener('click',e=>{if(e.target.id==='pbookbtn'&&cur){closePlayer();go('book',cur.id)}});
 $('#pmarks').addEventListener('click',e=>{const m=e.target.closest('[data-wm]');if(!m||!cur)return;const w=cur.wps.find(x=>x.id===m.dataset.wm);if(w)jumpWp(cur,w)});
 $('#seek').addEventListener('input',()=>{dragging=true;tickUI()});
-$('#seek').addEventListener('change',()=>{dragging=false;seekTo(+$('#seek').value)});
+$('#seek').addEventListener('change',()=>{dragging=false;seekTo(+$('#seek').value,true)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#sheet').hidden)closeSheet();else closePlayer();return}
   if(e.target.closest('input,select,textarea')||!$('#sheet').hidden)return;
   if(e.key===' '){e.preventDefault();toggle()}else if(e.key==='ArrowLeft')skip(-set.back);else if(e.key==='ArrowRight')skip(set.fwd);else if(e.key==='b'&&cur)addWp()});

@@ -440,7 +440,7 @@ let actx=null,gainNode=null,advancing=false;
 const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function ensureGain(){if(gainNode||!isIOS)return;try{const C=window.AudioContext||window.webkitAudioContext;actx=new C();const src=actx.createMediaElementSource(audio);gainNode=actx.createGain();src.connect(gainNode);gainNode.connect(actx.destination);actx.resume().catch(()=>{})}catch(e){gainNode=null}}
 function setVol(v){v=Math.max(0,Math.min(1,v));if(gainNode){try{gainNode.gain.value=v}catch(e){}}else{try{audio.volume=v}catch(e){}}}
-let cur=null,partIdx=0,partUrl=null,pendingSeek=null,lastWrite=0,lastCT=null,dragging=false;
+let cur=null,partIdx=0,partUrl=null,pendingSeek=null,seekTries=0,lastWrite=0,lastCT=null,dragging=false;
 let pausedAt=LS.get('pausedAt',0);
 const rate=()=>(cur&&cur.speed)||set.speed||1;
 const partDur=()=>(isFinite(audio.duration)&&audio.duration)||(cur&&cur.parts[partIdx]&&cur.parts[partIdx].duration)||0;
@@ -459,8 +459,8 @@ async function loadPart(i,t,play){
   const b=cur;if(!b||!b.parts[i])return;
   const blob=await getBlob(b.parts[i].id);if(!blob){toast('Audio missing for '+b.parts[i].name);return}
   if(partUrl)URL.revokeObjectURL(partUrl);partUrl=URL.createObjectURL(blob);
-  partIdx=i;b.pos={part:i,t:t||0};pendingSeek=t||0;lastCT=null;
-  audio.src=partUrl;audio.playbackRate=rate();
+  partIdx=i;b.pos={part:i,t:t||0};pendingSeek=t||0;seekTries=0;lastCT=null;
+  audio.src=partUrl+(t>0?'#t='+t.toFixed(2):'');audio.playbackRate=rate();try{audio.load()}catch(e){}
   if(play){b.lastPlayed=Date.now();doPlay()}
   setMedia();renderMini();if(isOpen())renderPlayer();refreshView();
 }
@@ -473,6 +473,14 @@ function doPlay(){
   audio.play().catch(()=>toast('Tap play to start'));
 }
 function toggle(){if(!cur)return;audio.paused?doPlay():audio.pause()}
+/* Restore the saved spot reliably. iOS ignores seeks made before the file is ready, so keep retrying
+   on every media event until the playhead is actually there; nothing is saved until then. */
+function applyPending(){if(pendingSeek==null||audio.readyState<1)return;
+  const d=audio.duration,tgt=isFinite(d)&&d>0?Math.min(pendingSeek,Math.max(0,d-1)):pendingSeek;
+  if(Math.abs(audio.currentTime-tgt)<1.5){pendingSeek=null;lastCT=audio.currentTime;tickUI();posState();return}
+  if(++seekTries>300){pendingSeek=null;toast('Couldn’t return to your spot — use a waypoint or the scrubber');return}
+  try{audio.currentTime=tgt}catch(e){}}
+['loadedmetadata','loadeddata','canplay','canplaythrough','playing','seeked','progress'].forEach(ev=>audio.addEventListener(ev,applyPending));
 function persist(force){if(!cur||pendingSeek!=null)return;const now=Date.now();if(!force&&now-lastWrite<3000)return;lastWrite=now;cur.pos={part:partIdx,t:audio.currentTime||0};put('books',cur);LS.set('stats',stats)}
 function seekTo(t,undo){if(!cur)return;t=Math.max(0,t);const from=nowT();pausedAt=0;LS.set('pausedAt',0);if(pendingSeek!=null)pendingSeek=t;else{try{audio.currentTime=Math.min(t,partDur()||t)}catch(e){}}cur.pos={part:partIdx,t};persist(true);tickUI();posState();if(undo&&Math.abs(t-from)>30)offerUndo({part:partIdx,t:from})}
 function offerUndo(from){if(!cur)return;if(from.part===partIdx&&Math.abs(nowT()-from.t)<30)return;toast(`Moved from ${fmt(from.t)}`,{label:'Undo',fn:()=>{if(from.part===partIdx)seekTo(from.t);else loadPart(from.part,from.t,!audio.paused)}})}
@@ -488,9 +496,8 @@ function next(){if(!cur)return;const ch=curChapters();if(ch.length){const i=chId
 function finishBook(){const b=cur;b.finished=true;const last=b.parts.length-1;b.pos={part:last,t:b.parts[last].duration||audio.currentTime||0};put('books',b);toast('Finished: '+b.title);refreshAll()}
 audio.addEventListener('loadedmetadata',()=>{const p=cur&&cur.parts[partIdx];if(!p)return;
   if(isFinite(audio.duration)&&audio.duration>0&&Math.abs((p.duration||0)-audio.duration)>.5){p.duration=audio.duration;put('books',cur)}
-  if(pendingSeek!=null){try{audio.currentTime=Math.min(pendingSeek,Math.max(0,audio.duration-1))}catch(e){}pendingSeek=null}
   audio.playbackRate=rate();if(isOpen())renderPlayer();posState()});
-audio.addEventListener('timeupdate',()=>{if(!cur||pendingSeek!=null)return;const ct=audio.currentTime;
+audio.addEventListener('timeupdate',()=>{if(!cur)return;if(pendingSeek!=null){applyPending();if(pendingSeek!=null)return}const ct=audio.currentTime;
   if(!audio.paused&&lastCT!=null){const d=ct-lastCT;if(d>0&&d<10){const real=d/(audio.playbackRate||1);addStat(real);cur.listened=(cur.listened||0)+real}}
   lastCT=ct;cur.pos={part:partIdx,t:ct};persist(false);sleepTick();tickUI()});
 audio.addEventListener('seeking',()=>{lastCT=null});
@@ -620,7 +627,7 @@ function renderSettings(){
   <h3>Backup</h3><ul class="set"><li><span>Export backup<span class="d">Progress, waypoints, notes and details. Audio isn’t included, so keep your original files.</span></span><button class="link" data-act="export">Export</button></li>
   <li><span>Restore backup<span class="d">Matches books by ID, or by title and part count after you re-import the audio</span></span><label class="link">Choose<input type="file" id="restore" accept="application/json,.json" hidden></label></li></ul>
   <h3>Danger zone</h3><ul class="set"><li><span>Delete everything<span class="d">Removes all audio, books and waypoints from this device</span></span><button class="link red" data-act="wipe">Delete</button></li></ul>
-  <p class="meta" style="text-align:center;margin-top:24px">Waypoint 2.2</p>`;
+  <p class="meta" style="text-align:center;margin-top:24px">Waypoint 2.3</p>`;
   const su=$('#stUse'),sp=$('#stPer');
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{su.textContent=`${mb(e.usage)} used · ${mb(e.quota)} available`}).catch(()=>{su.textContent='Not available here'});else su.textContent='Not available here';
   if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(p=>{sp.textContent=p?'Yes, the system won’t clear it to free space':'Not yet'}).catch(()=>{sp.textContent='Unknown'});else sp.textContent='Not supported here'}
